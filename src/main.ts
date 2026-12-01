@@ -1,7 +1,8 @@
 import { MAP_CARDS } from './app/mapCards';
 import { creditsContent, howToPlayContent } from './app/infoContent';
 import { locationArt } from './app/locationArt';
-import heroPhotoUrl from './assets/mavericks-hero.webp?url';
+import { freeSurfMap } from './app/freeSurfMap';
+import heroPhotoUrl from './assets/previews/mavericks.webp?url';
 import { maps, MAP_ORDER, STARTING_MAP_ID } from './maps';
 import { createProgressStore } from './progress';
 import { BOARD_COLOR_UNLOCKS } from './progress/challenges';
@@ -95,7 +96,7 @@ function renderTitle(): void {
           <button type="button" class="landing__play-link" id="play-button">EXPLORE THE BREAKS <span aria-hidden="true">↗</span></button>
         </section>
         <div class="landing__visual">
-          <img src="${heroPhotoUrl}" alt="A towering wave at Mavericks under a foggy California sky" />
+          <img src="${heroPhotoUrl}" alt="An aerial view of the Mavericks coastline and rolling surf" />
           <div class="landing__visual-caption"><span>FIRST BREAK</span><strong>MAVERICKS</strong><span>HALF MOON BAY, CALIFORNIA</span></div>
           <span class="landing__visual-index" aria-hidden="true">01</span>
         </div>
@@ -168,7 +169,7 @@ function renderMaps(): void {
 
 function renderInfo(kicker: string, title: string, content: string): void {
   app.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a>
-    <main class="info-page" id="main-content">
+    <main class="info-page info-page--${screen}" id="main-content">
       <header class="atlas__header shell">
         ${brand()}
         <span class="atlas__header-label">THE SURF ATLAS <span aria-hidden="true">/</span> FIELD NOTES</span>
@@ -304,13 +305,13 @@ function showRide(id:MapId) {
     <span id="callout"></span></div><div id="overlay"></div></main>`;
   try {
     const scoreText = byId('score'), rateText = byId('score-rate');
-    session=createSurfSession({mount:byId('water'),map:maps[id],mode,seed:8,settings,
+    session=createSurfSession({mount:byId('water'),map:mode === 'free-surf' ? freeSurfMap(maps[id]) : maps[id],mode,seed:8,settings,
       createEnvironment:createEnvironmentWithSky,createTrickController,onEvent});
     audio.start(settings);
     session.start();
   } catch (error) {
     screen='error';stopRide();
-    app.innerHTML=`<main class="interlude"><section><h1>Couldn’t start the wave</h1><p id="problem"></p>
+    app.innerHTML=`<main class="interlude interlude--${selectedMap}"><section><h1>Couldn’t start the wave</h1><p id="problem"></p>
     <div class="actions">${button('Try again','retry',true)}${button('Back to levels','back')}</div></section></main>`;
     byId('problem').textContent=String(error);
   }
@@ -358,7 +359,7 @@ function results(run:RunResult) {
   const clear = finishedTutorial(run);
   const heading = clear ? 'Freeplay unlocked' : mode === 'free-surf' ? 'Session complete' : 'Tutorial ended';
   const detail = clear ? 'All six surf locations are open. Pick any break and ride as long as you like.' : '';
-  app.innerHTML=`<main class="interlude"><section><p class="eyebrow">${maps[selectedMap].name}</p><h1>${heading}</h1>
+  app.innerHTML=`<main class="interlude interlude--${selectedMap}"><section><p class="eyebrow">${maps[selectedMap].name}</p><h1>${heading}</h1>
     ${detail ? `<p>${detail}</p>` : ''}<dl class="run-stats"><div><dt>Score</dt><dd id="final-score">${number(Math.floor(scoreCounter.value))}</dd></div>
     <div><dt>Best combo</dt><dd>${number(run.bestCombo)}</dd></div><div><dt>Longest barrel</dt><dd>${run.longestBarrelS.toFixed(1)} s</dd></div>
     <div><dt>Clean landings</dt><dd>${run.cleanLandings}</dd></div></dl>
