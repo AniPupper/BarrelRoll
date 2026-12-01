@@ -78,6 +78,7 @@ export function createSurfSession(options: SurfSessionOptions): SurfSession {
   }));
   shadow.visible = false;
   scene.add(shadow);
+  const existingObjects = new Set(scene.children);
   let environment: EnvironmentHandle;
   try {
     environment = options.createEnvironment(scene, options.map, options.settings);
@@ -89,6 +90,8 @@ export function createSurfSession(options: SurfSessionOptions): SurfSession {
     renderer.domElement.remove();
     throw new Error(`Could not load the map environment: ${String(error)}`);
   }
+  const scenery = scene.children.filter(object => !existingObjects.has(object))
+    .map(object => ({ object, startZ: object.position.z }));
   const sky = createSurfSky(options.map.visual.skyColor);
   scene.add(sky);
   const input = new GameplayInput();
@@ -166,6 +169,11 @@ export function createSurfSession(options: SurfSessionOptions): SurfSession {
     chase.update(simulation.wave, rider, heading, airHeight,
       simulation.state === 'surfing' || simulation.state === 'barrel', simulation.simulationTimeS, frameDtS,
       simulation.wallRideActive);
+    if (simulation.wave.endless) {
+      const direction = simulation.wave.direction;
+      const offset = Math.max(0, rider.z * direction - options.map.wave.rideLengthM / 2);
+      for (const { object, startZ } of scenery) object.position.z = startZ + direction * offset;
+    }
     camera.position.copy(chase.eye);
     camera.lookAt(chase.focus);
     sky.position.copy(camera.position);

@@ -44,7 +44,7 @@ test('a tutorial earns cruising points and unlocks freeplay even without any tri
     const sim = new SurfSimulation(maps[id],'free-surf',8,createTrickController(),()=>{});
     sim.start();
     for(let i=0;i<60*125;i++) sim.step(neutral);
-    assert.equal(sim.remainingS,null);
+    assert.ok(sim.alongM > maps[id].wave.rideLengthM);
     assert.equal(sim.ended,false);
     assert.equal(sim.finish()?.reason,'player-ended');
   }

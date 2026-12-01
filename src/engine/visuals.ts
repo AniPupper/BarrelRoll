@@ -147,30 +147,32 @@ export class WaveVisual {
       for (let row = 0; row <= this.rows; row++) samples[row] = length * row / this.rows;
       return samples;
     }
-    const nearStart = Math.max(0, peel - 36);
-    const nearEnd = Math.min(length, peel + 28);
+    const start = this.wave.endless ? Math.max(0, peel - length / 2) : 0;
+    const end = start + length;
+    const nearStart = Math.max(start, peel - 36);
+    const nearEnd = Math.min(end, peel + 28);
     // Give the folding edge sub-meter detail even on a long wave. Without
     // these samples the curve around the daylight opening has visible corners.
     const pocketStart = Math.max(nearStart, peel - 7);
     const pocketEnd = Math.min(nearEnd, peel + 7);
     const nearRows = 96;
     const farRows = this.rows - nearRows;
-    const beforeLength = nearStart;
-    const afterLength = length - nearEnd;
+    const beforeLength = nearStart - start;
+    const afterLength = end - nearEnd;
     const beforeRows = beforeLength === 0 ? 0 : afterLength === 0 ? farRows :
       Math.max(1, Math.min(farRows - 1,
         Math.round(farRows * beforeLength / (beforeLength + afterLength))));
     const afterRows = farRows - beforeRows;
     for (let row = 0; row <= this.rows; row++) {
       if (row <= beforeRows) {
-        samples[row] = beforeRows === 0 ? 0 : nearStart * row / beforeRows;
+        samples[row] = start + (beforeRows === 0 ? 0 : beforeLength * row / beforeRows);
       } else if (row <= beforeRows + nearRows) {
         const near = row - beforeRows;
         if (near <= 28) samples[row] = nearStart + (pocketStart - nearStart) * near / 28;
         else if (near <= 78) samples[row] = pocketStart + (pocketEnd - pocketStart) * (near - 28) / 50;
         else samples[row] = pocketEnd + (nearEnd - pocketEnd) * (near - 78) / 18;
       } else {
-        samples[row] = nearEnd + (length - nearEnd) *
+        samples[row] = nearEnd + (end - nearEnd) *
           (row - beforeRows - nearRows) / Math.max(1, afterRows);
       }
     }
@@ -283,7 +285,7 @@ export class WaveVisual {
       const rideLength = this.wave.map.wave.rideLengthM;
       const peel = this.wave.peelPositionM;
       const alongM = peel === null ? rideLength * (i + 0.5) / sprayPositions.count :
-        Math.max(0, Math.min(rideLength,
+        Math.max(0, Math.min(this.wave.endless ? Infinity : rideLength,
           peel - 42 + 62 * (i + 0.5) / sprayPositions.count));
       const barrel = this.wave.barrelAt(alongM, 0, 0, timeS);
       const whitewater = this.wave.whitewaterAt(alongM);

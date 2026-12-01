@@ -246,7 +246,7 @@ test('combo applies repetition and multiplier once, then banks safely', () => {
   assert.equal(score.score, 1063);
 });
 
-test('simulation consumes one landing report and ends a timed run once', () => {
+test('simulation consumes one landing report and continues until explicitly ended', () => {
   const trick = new FixtureTrickController();
   const events: GameEvent[] = [];
   const sim = new SurfSimulation(pipeline, 'score-run', 4, trick, (event) => events.push(event));
@@ -258,12 +258,13 @@ test('simulation consumes one landing report and ends a timed run once', () => {
   assert.equal(sim.metrics.cleanLandings, 1);
   assert.equal(sim.metrics.largestLandedSpinDeg, 360);
   for (let i = 0; i < 60 * 120 && !sim.ended; i++) sim.step(neutral);
-  assert.equal(sim.ended, true);
+  assert.equal(sim.ended, false);
+  sim.finish();
   assert.equal(events.filter((event) => event.type === 'run-ended').length, 1);
   assert.equal(sim.finish(), null);
   const result = events.find((event) => event.type === 'run-ended');
-  assert.equal(result?.type === 'run-ended' && result.result.reason, 'timer');
-  assert.ok(events.filter((event) => event.type === 'hud').length <= 1202);
+  assert.equal(result?.type === 'run-ended' && result.result.reason, 'player-ended');
+
 });
 
 test('a ridden barrel earns one action on a clean exit', () => {

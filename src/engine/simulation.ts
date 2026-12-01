@@ -167,12 +167,8 @@ export class SurfSimulation {
     this.seed = seed;
     this.trick = trick;
     this.emit = emit;
-    this.wave = new WaveModel(map, seed % (Math.PI * 2));
+    this.wave = new WaveModel(map, seed % (Math.PI * 2), !(mode === 'score-run' && map.id === 'mavericks'));
     this.reset();
-  }
-
-  get remainingS(): number | null {
-    return this.mode === 'score-run' && this.map.id !== 'nazare' && this.map.id !== 'mavericks' ? Math.max(0, 120 - this.elapsedS) : null;
   }
 
   reset(): void {
@@ -229,7 +225,7 @@ export class SurfSimulation {
       barrelS: this.barrelS,
       cleanExitS: this.cleanExitS,
       distanceLeftM: Math.max(0, this.map.wave.rideLengthM - this.alongM),
-      remainingS: this.remainingS,
+      remainingS: null,
       trickLabel: this.trickLabel,
       longestBarrelS: this.metrics.longestBarrelS,
       largestLandedSpinDeg: this.metrics.largestLandedSpinDeg,
@@ -344,7 +340,7 @@ export class SurfSimulation {
       return;
     }
     const section = this.map.wave.barrelSections[barrel.sectionIndex];
-    const exitInS = (section.end01 * this.map.wave.rideLengthM - this.alongM) / this.speedMps;
+    const exitInS = ((section.end01 - this.wave.along01(this.alongM)) * this.map.wave.rideLengthM) / this.speedMps;
     const wallSteer = frame.steer || frame.wallRide;
     const holdingLine = (frame.drive ?? 0) < 0;
     const driving = (wallSteer || holdingLine || frame.wallHeld) && exitInS > 1.05;
@@ -416,7 +412,7 @@ export class SurfSimulation {
         const tip = this.wave.crossSectionAt(this.alongM, 1, this.simulationTimeS);
         const gap = tip.y - this.wave.surfaceAt(this.alongM, tip.x, this.simulationTimeS).position.y;
         const nearWall = Math.abs(this.position.x - barrel.centerX) < barrel.radiusM * .95;
-        const remaining = section.end01 * this.map.wave.rideLengthM - this.alongM;
+        const remaining = (section.end01 - this.wave.along01(this.alongM)) * this.map.wave.rideLengthM;
         if (nearWall && tip.x < this.position.x && gap < Math.max(.8, section.radiusM * .6) &&
             remaining > this.speedMps * 1.20) {
           if (this.barrelSectionIndex !== barrel.sectionIndex) {
@@ -528,7 +524,10 @@ export class SurfSimulation {
     if (wallNormal) {
       this.lateralMps += wallNormal.x * pop;
       this.verticalMps = this.verticalMps * .72 + wallNormal.y * pop;
-    } else this.verticalMps = pop + lift;
+    } else {
+      const jumpMultiplier = this.map.id === 'nazare' ? 1.85 : 1;
+      this.verticalMps = (pop + lift) * jumpMultiplier;
+    }
     this.airQualified = chargeS >= 0.1 || lift > 0;
     this.activeAirId = `${this.currentRunId}:air:${++this.airCounter}`;
     const loadedRail = clamp(-this.lateralMps * this.wave.direction / 7, -1, 1) *
@@ -620,36 +619,8 @@ export class SurfSimulation {
     this.orientation = waterOrientation(surface.normal, this.heading);
   }
 
-  private nextWave(): void {
-    this.grabPose = 0;
-    if (this.state === 'airborne') {
-      this.trick.reset();
-      this.activeAirId = null;
-    }
-    if (this.state !== 'wipeout') this.bank();
-    this.wave.resetWave();
-    this.alongM = this.map.spawn.along01 * this.map.wave.rideLengthM;
-    this.wave.setPeelPosition(this.alongM);
-    this.lateralMps = 0;
-    this.verticalMps = 0;
-    this.barrelS = 0;
-    this.barrelSectionIndex = null;
-    this.stopWallRide();
-    this.state = 'surfing';
-    this.trickLabel = '';
-    const x = this.map.spawn.face01 * this.map.wave.faceWidthM;
-    const surface = this.wave.surfaceAt(this.alongM, x, this.simulationTimeS);
-    this.position = surface.position;
-    this.previousPosition = { ...this.position };
-    this.resetLine();
-    this.heading = { x: 0, y: 0, z: this.wave.direction };
-    this.orientation = waterOrientation(surface.normal, this.heading);
-  }
-
-  step(frame: ControlFrame, dtS = FIXED_STEP_S): void {
-    if (!this.started || this.ended) return;
-    const actualDt = this.remainingS !== null ? Math.min(dtS, 120 - this.elapsedS) : dtS;
-    if (actualDt <= 0) { this.finish('timer'); return; }
+  step(frame: ControlFrame, actualDt = FIXED_STEP_S): void {
+    if (!this.started || this.ended || actualDt <= 0) return;
     this.wave.setPeelPosition(this.alongM, this.wallRideActive ? undefined : this.position.x);
     this.previousPosition = { ...this.position };
     this.simulationTimeS += actualDt;
@@ -676,20 +647,9 @@ export class SurfSimulation {
 
     this.score.addRideTime(actualDt, this.speedMps, this.state, this.wallRideActive,
       !!frame.trick.grab && Math.abs(this.grabPose) > .9);
-    if (this.map.id === 'nazare' && this.mode === 'score-run') {
-      if (this.state === 'wipeout') { this.finish('wipeout'); return; }
-      if (this.alongM >= this.map.wave.rideLengthM) {
-        const face = this.position.x / this.map.wave.faceWidthM;
-        this.finish(this.state === 'surfing' && face >= .10 && face <= .42 ? 'ride-out' : 'missed-exit');
-        return;
-      }
-    }
-    if (this.alongM >= this.map.wave.rideLengthM) {
-      if (this.map.id === 'mavericks' && this.mode === 'score-run') {
-        this.finish('ride-out');
-        return;
-      }
-      this.nextWave();
+    if (!this.wave.endless && this.alongM >= this.map.wave.rideLengthM) {
+      this.finish('ride-out');
+      return;
     }
     this.wave.setPeelPosition(this.alongM, this.wallRideActive ? undefined : this.position.x);
     if (this.state === 'barrel') this.score.sustainBarrel(this.elapsedS);
@@ -698,7 +658,6 @@ export class SurfSimulation {
     if (banked > 0) this.emit({ type: 'score-banked', runId: this.currentRunId,
       points: banked, total: this.score.score });
     if (this.elapsedS - this.lastHudS >= 0.1) this.emitHud();
-    if (this.remainingS === 0) this.finish('timer');
   }
 
   finish(reason: RunResult['reason'] = 'player-ended'): RunResult | null {
