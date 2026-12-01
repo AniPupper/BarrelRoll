@@ -35,7 +35,7 @@ export class WaveModel {
     radius: 0, joinY: 0, reach: 0, drop: 0, angle: 0 };
   private readonly wallTrack = Array.from({ length: 35 }, () => ({ x: 0, y: 0, distance: 0, slope: 0, progress: 0 }));
 
-  constructor(map: MapDefinition, phase = 0) {
+  constructor(map: MapDefinition, phase = 0, readonly endless = false) {
     this.map = map;
     this.phase = phase;
     this.direction = map.wave.breakDirection === 'right' ? 1 : -1;
@@ -64,16 +64,22 @@ export class WaveModel {
         lag = Math.max(lag, this.riderAlongM - this.peelAlongM - .55 * (alongM - this.riderAlongM));
       }
     }
+    if (this.sectionOrigin(alongM) !== this.sectionOrigin(this.riderAlongM)) this.enteredAtS.fill(null);
     this.riderAlongM = alongM;
-    this.peelAlongM = clamp(alongM - lag, 0, this.map.wave.rideLengthM);
+    this.peelAlongM = clamp(alongM - lag, 0, this.endless ? Infinity : this.map.wave.rideLengthM);
   }
 
   get peelPositionM(): number | null {
     return this.peelAlongM;
   }
 
+  sectionOrigin(alongM: number): number {
+    const length = this.map.wave.rideLengthM;
+    return this.endless ? Math.floor(Math.max(0, alongM) / length) * length : 0;
+  }
+
   along01(alongM: number): number {
-    return clamp(alongM / this.map.wave.rideLengthM, 0, 1);
+    return clamp((alongM - this.sectionOrigin(alongM)) / this.map.wave.rideLengthM, 0, 1);
   }
 
   private distanceFromPeak(alongM: number): number {
@@ -83,8 +89,8 @@ export class WaveModel {
     // Ease the peel ahead of the rider over the whole approach. Using the
     // section boundary here made adjacent rows of water jump to different heights.
     const length = this.map.wave.rideLengthM;
-    const section = this.map.wave.barrelSections.find(s => alongM <= s.end01 * length + 8);
-    const firstPitch = section ? section.start01 * length + 9 : 0;
+    const section = this.map.wave.barrelSections.find(s => alongM - this.sectionOrigin(alongM) <= s.end01 * length + 8);
+    const firstPitch = section ? this.sectionOrigin(alongM) + section.start01 * length + 9 : 0;
     const distance = firstPitch - this.peelAlongM;
     const lead = distance > 0 ? distance * (1 - smoothstep((distance - 30) / 52)) : 0;
     return alongM - this.peelAlongM - lead;
@@ -92,6 +98,7 @@ export class WaveModel {
 
   rideLineAt(alongM: number, x: number) {
     const length = this.map.wave.rideLengthM;
+    alongM -= this.sectionOrigin(alongM);
     const lead = this.map.wave.peelSpeedMps * 2.8;
     const section = this.map.wave.barrelSections.find(s =>
       alongM >= s.start01 * length - lead && alongM < s.end01 * length);
@@ -124,7 +131,7 @@ export class WaveModel {
   }
 
   private faceHeightScale(alongM: number): number {
-    if (this.map.id === 'nazare') return 1 - .86 * smoothstep((this.along01(alongM) - .72) / .28);
+    if (this.map.id === 'nazare') return this.endless ? 1 : 1 - .86 * smoothstep((this.along01(alongM) - .72) / .28);
     if (this.map.wave.barrelSections.length === 0) return 1;
     const along = this.along01(alongM);
     // A peeling wave has a tall breaking peak and a lower, open shoulder ahead.
@@ -188,7 +195,7 @@ export class WaveModel {
     const along01 = this.along01(alongM);
     return this.map.wave.barrelSections.findIndex(
       section => along01 <= section.end01 && (along01 >= section.start01 ||
-        (forming && alongM >= section.start01 * this.map.wave.rideLengthM - this.approachLength(section))),
+        (forming && alongM - this.sectionOrigin(alongM) >= section.start01 * this.map.wave.rideLengthM - this.approachLength(section))),
     );
   }
 
@@ -247,7 +254,7 @@ export class WaveModel {
     // The crest already has breadth as the rider approaches. Its tip sweeps
     // overhead before descending on the open-water side of the board.
     const lead = section ? this.approachLength(section) : 0;
-    const entryOpen = section ? 1 - smoothstep((alongM - section.start01 *
+    const entryOpen = section ? 1 - smoothstep((alongM - this.sectionOrigin(alongM) - section.start01 *
       this.map.wave.rideLengthM + lead) / (2.3 * lead)) : 0;
     const unfurl = this.peelAlongM === null ? 0 :
       Math.max(entryOpen, smoothstep((this.distanceFromPeak(alongM) + .8) / 7.4));
