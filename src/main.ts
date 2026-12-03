@@ -306,7 +306,14 @@ function showRide(id:MapId) {
   try {
     const scoreText = byId('score'), rateText = byId('score-rate');
     session=createSurfSession({mount:byId('water'),map:mode === 'free-surf' ? freeSurfMap(maps[id]) : maps[id],mode,seed:8,settings,
-      createEnvironment:createEnvironmentWithSky,createTrickController,onEvent});
+      createEnvironment:createEnvironmentWithSky,createTrickController,onEvent,
+      onScoreFrame(target, dtS) {
+        scoreCounter.advance(target, dtS);
+        const points = number(Math.floor(scoreCounter.value));
+        const pace = '+' + number(scoreCounter.rate) + ' pts/s';
+        if (scoreText.textContent !== points) scoreText.textContent = points;
+        if (rateText.textContent !== pace) rateText.textContent = pace;
+      }});
     audio.start(settings);
     session.start();
   } catch (error) {
