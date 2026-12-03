@@ -4,7 +4,7 @@ export function howToPlayContent(): string {
     <span>DESKTOP KEYBOARD</span>
   </div>
   <div class="guide-grid">
-    <article class="guide-card"><div class="guide-card__top"><span>01 / CARVE</span><kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd></div><h2>Find the line</h2><p>Hold A or D to lean into a turn. Tuck with W to build speed, or brake with S for a tighter turn.</p></article>
+    <article class="guide-card"><div class="guide-card__top"><span>01 / CARVE</span><kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd></div><h2>Find the line</h2><p>Hold A or D to lean into a turn. Tuck with W to build speed, or brake with S for a tighter turn. Below 15 km/h, your board sinks.</p></article>
     <article class="guide-card"><div class="guide-card__top"><span>02 / LAUNCH</span><kbd>SPACE</kbd></div><h2>Charge the jump</h2><p>Hold Space, then release to take off — launch near the lip for more height</p></article>
     <article class="guide-card"><div class="guide-card__top"><span>03 / AIR TRICKS</span><kbd>E</kbd><kbd>←</kbd><kbd>→</kbd></div><h2>Grab a rail</h2><p>Hold E in the air. Start with A for the left rail or D for the right. Release E to let go. A/D also spin, W/S flip after takeoff, and ←/→ roll the board.</p></article>
     <article class="guide-card"><div class="guide-card__top"><span>04 / BARREL</span><kbd>A</kbd><kbd>D</kbd><kbd>S</kbd></div><h2>Loop the barrel</h2><p>At Mavericks, hold A into the curl and keep holding to loop. D reverses you on the wall. Hold S to park there, or release the keys to settle. From the floor, D carves out.</p></article>

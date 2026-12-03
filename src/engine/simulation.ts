@@ -68,6 +68,8 @@ const runId = (seed: number) =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${seed.toString(36)}-${++nextRun}`;
 
+const MIN_PLANING_SPEED_MPS = 15 / 3.6;
+
 export class SurfSimulation {
   readonly wave: WaveModel;
   readonly score = new RuntimeScore();
@@ -150,6 +152,7 @@ export class SurfSimulation {
   private airCounter = 0;
   private airQualified = false;
   private wipeoutRemainingS = 0;
+  private sinking = false;
   private barrelSectionIndex: number | null = null;
   private wallRideAngularSpeed = 0;
   private wallRideElapsedS = 0;
@@ -200,6 +203,7 @@ export class SurfSimulation {
     this.airCounter = 0;
     this.airQualified = false;
     this.wipeoutRemainingS = 0;
+    this.sinking = false;
     this.lastHudS = -Infinity;
     this.currentRunId = runId(this.seed);
     this.ended = false;
@@ -292,8 +296,12 @@ export class SurfSimulation {
     const target = pace * (1.19 + face * .16 + wavePulse + stanceSpeed - .07 * this.edge ** 2) +
       driveFromDrop + 3.4 * Math.min(1, this.driveS);
     const response = drive < 0 ? 3.2 : target < this.speedMps ? .72 : 1.65;
+    const speedBeforeBraking = this.speedMps;
     this.speedMps += (target - this.speedMps) * (1 - Math.exp(-response * dtS));
-    this.speedMps = clamp(this.speedMps, pace * .36, pace * 2.85);
+    // Sustained braking bleeds off momentum even on the fastest breaks.
+    if (drive < 0) this.speedMps = Math.min(this.speedMps,
+      speedBeforeBraking - 3.2 * Math.max(0, -this.stance) * dtS);
+    this.speedMps = clamp(this.speedMps, 0, pace * 2.85);
   }
 
   private creditBarrelExit(): void {
@@ -325,7 +333,6 @@ export class SurfSimulation {
   }
 
   private moveOnBarrelWall(frame: ControlFrame, dtS: number): void {
-    this.updateWaveSpeed(frame, dtS);
     this.alongM += this.speedMps * dtS;
     // Moving across the hollow is a lap of the same peeling wave. Keep the
     // breaking point with the ride even when the board reaches the free edge.
@@ -428,7 +435,6 @@ export class SurfSimulation {
         }
       }
     }
-    this.updateWaveSpeed(frame, dtS);
     const line = this.wave.rideLineAt(this.alongM, this.position.x);
     const assistance = line?.strength ?? 0;
     // The original hold-to-loop shortcut can still queue a reverse lap as the lip forms.
@@ -633,7 +639,13 @@ export class SurfSimulation {
     this.jumpLoad = frame.charge01 ?? 0;
     if (this.state === 'wipeout') {
       this.wipeoutRemainingS -= actualDt;
+      if (this.sinking) {
+        const surface = this.wave.surfaceAt(this.alongM, this.position.x, this.simulationTimeS);
+        this.position.y += (surface.position.y - 1.8 - this.position.y) * (1 - Math.exp(-3.5 * actualDt));
+      }
       if (this.wipeoutRemainingS <= 0) {
+        this.speedMps = Math.max(this.speedMps, this.map.wave.peelSpeedMps, MIN_PLANING_SPEED_MPS + 1);
+        this.sinking = false;
         const x = Math.min(this.position.x, this.map.wave.faceWidthM * 0.45);
         const surface = this.wave.surfaceAt(this.alongM, x, this.simulationTimeS);
         this.position = surface.position;
@@ -642,8 +654,18 @@ export class SurfSimulation {
         this.state = 'surfing';
         this.trickLabel = '';
       }
-    } else if (this.state === 'airborne') this.moveInAir(frame, actualDt);
-    else this.moveOnWave(frame, actualDt);
+    } else {
+      if (this.state === 'airborne') {
+        this.moveInAir(frame, actualDt);
+      } else if (this.speedMps >= MIN_PLANING_SPEED_MPS) {
+        this.updateWaveSpeed(frame, actualDt);
+        if (this.speedMps >= MIN_PLANING_SPEED_MPS) this.moveOnWave(frame, actualDt);
+      }
+      if ((this.state === 'surfing' || this.state === 'barrel') && this.speedMps < MIN_PLANING_SPEED_MPS) {
+        this.sinking = true;
+        this.wipeout('Sank below 15 km/h');
+      }
+    }
 
     this.score.addRideTime(actualDt, this.speedMps, this.state, this.wallRideActive,
       !!frame.trick.grab && Math.abs(this.grabPose) > .9);

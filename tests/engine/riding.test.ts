@@ -189,3 +189,21 @@ test('a keyboard side roll can be stopped, landed and credited', () => {
   assert.match(sim.trickLabel, /side roll · Clean landing/);
   assert.ok(sim.score.pendingCombo >= 700);
 });
+
+test('braking below 15 km/h sinks the rider at every break and the ride resumes', () => {
+  const input = new GameplayInput();
+  input.press('s', true);
+  for (const map of Object.values(maps)) {
+    const sim = new SurfSimulation(map, 'free-surf', 8, createTrickController(), () => {});
+    sim.start();
+    for (let i = 0; i < 600 && sim.state !== 'wipeout'; i++) sim.step(input.frame());
+    assert.equal(sim.state, 'wipeout', map.id);
+    const y = sim.position.y;
+    for (let i = 0; i < 40; i++) step(sim, 0);
+    assert.ok(sim.position.y < y - 1);
+    for (let i = 0; i < 60; i++) step(sim, 0);
+    assert.equal(sim.state, 'surfing');
+    assert.equal(sim.metrics.wipeouts, 1);
+    assert.ok(sim.speedMps * 3.6 >= 15);
+  }
+});
